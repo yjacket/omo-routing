@@ -43,7 +43,7 @@ type PolicyContext = {
     readonly setStatus?: (key: string, value: string | undefined) => void
     readonly notify?: (message: string, kind: string) => void
   }
-  readonly sessionManager?: { readonly getBranch?: () => readonly unknown[] }
+  readonly sessionManager?: { readonly getBranch?: () => readonly unknown[] | Promise<readonly unknown[]> }
 }
 
 const SKIP_KEYS = new Set(["__proto__", "constructor", "prototype"])
@@ -2906,7 +2906,7 @@ export function createRouting(pi: any, deps: Deps = {}) {
       timer.unref?.()
       return refresh()
     })
-    pi.on("before_agent_start", (event: { readonly preview?: boolean; readonly trigger?: string } | undefined, ctx: PolicyContext) => {
+    pi.on("before_agent_start", async (event: { readonly preview?: boolean; readonly trigger?: string } | undefined, ctx: PolicyContext) => {
       if (event?.preview === true || (event?.trigger ?? "prompt") !== "prompt") return undefined
       const path = findConfig()
       if (!path) return undefined
@@ -2921,7 +2921,9 @@ export function createRouting(pi: any, deps: Deps = {}) {
           && chainOf(configured?.[section]?.[key]).some(spec => spec.split(":")[0] === model)).map(({ key }) => key)
         const promo = state.promo
         const discount = promo && promo.nextAt !== null && Date.now() >= promo.nextAt ? promo.discountNext ?? 0 : promo?.discountNow ?? 0
-        const message = promoMessage(lanes.length > 0, promo?.nextAt ?? null, ctx?.sessionManager?.getBranch?.() ?? [], nudge(env, lanes, discount))
+        // senpi 2026.11.29-2 and later answer session reads with a Promise; older engines return the array.
+        const branch = (await ctx?.sessionManager?.getBranch?.()) ?? []
+        const message = promoMessage(lanes.length > 0, promo?.nextAt ?? null, branch, nudge(env, lanes, discount))
         return message && { message }
       } catch (error) {
         ctx.ui?.notify?.(`routing: ${errorText(error)}`, "warning")

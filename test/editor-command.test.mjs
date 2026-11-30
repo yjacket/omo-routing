@@ -25,7 +25,7 @@ const CONFIG = `{
  * another extension vetoing; "throw" fails before the lifecycle starts, "late-throw" after
  * session_shutdown; "none" is a host without ctx.reload. After a successful reload the old
  * runner is stale: using its ctx throws. */
-function setup(t, { config = CONFIG, mode = "tui", custom = true, cwd, env: extraEnv = {}, host: hostMode, now, fetcher } = {}) {
+function setup(t, { config = CONFIG, mode = "tui", custom = true, cwd, env: extraEnv = {}, host: hostMode, now, fetcher, asyncBranch = false } = {}) {
   const home = fixtureDir("routing-edit-")
   t.after(() => rmSync(home, { recursive: true, force: true }))
   const root = join(home, "omo-ai")
@@ -51,7 +51,8 @@ function setup(t, { config = CONFIG, mode = "tui", custom = true, cwd, env: extr
   const events = {}
   const ctx = {
     mode, cwd: typeof cwd === "function" ? cwd(home) : cwd,
-    sessionManager: { getBranch: () => branch },
+    // senpi 2026.11.29-2 and later answer session reads with a Promise; older engines return the array.
+    sessionManager: { getBranch: asyncBranch ? async () => branch : () => branch },
     modelRegistry: { getAvailable: () => MODELS },
     ui: {
       notify: (message, kind) => { live(); notes.push({ message, kind }) },
@@ -656,6 +657,17 @@ test("the integrated prompt hook gates previews and automation and retracts its 
   assert.deepEqual(ended.message.details, { on: false })
   h.branch.push({ type: "custom_message", ...ended.message })
   assert.equal(await h.fire("before_agent_start"), undefined)
+})
+
+test("the prompt hook reads a branch the host answers with a Promise (senpi 2026.11.29-2+)", BOUND, async t => {
+  const h = setup(t, { now: () => POLICY_NOW, asyncBranch: true })
+  policyState(h)
+  await setPromo(h, true)
+  const first = await h.fire("before_agent_start")
+  assert.equal(first?.message.customType, "routing-policy")
+  h.branch.push({ type: "custom_message", ...first.message })
+  assert.equal(await h.fire("before_agent_start"), undefined, "the nudge is not repeated within one window")
+  assert.deepEqual(h.notes.filter(note => note.kind === "warning"), [])
 })
 
 test("the policy menu cycles each DeepSeek lane's threshold and every saved switch profile back to off", BOUND, async t => {
