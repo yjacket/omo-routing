@@ -200,6 +200,31 @@ test("a name whose binding is not constant data is unsupported, not guessed", t 
   }
 })
 
+test("a name only read by Object.keys/values/entries or JSON.stringify stays constant data (2026-12-06 OMO 5.1.100 bundle)", t => {
+  const h = fixture(t)
+  // 5.1.100 resolves latest-family rungs at runtime and walks the family table with Object.entries.
+  writeFileSync(join(h.extensions, "omo-task.js"), `var m,ba=r(()=>{m={fast:"fast",smart:"smart"}});function newest(e){return Object.entries(m).find(([,t])=>t===e)?.[0]}Object.keys(m);Object.values(m);JSON.stringify(m);var a={explore:[{providers:["four"],model:m.smart,variant:"low"}],librarian:[{providers:["five"],model:"docs"}]};var c={quick:[{providers:["one"],model:m.fast}]};throw new Error("must never execute installed source");`)
+  writeFileSync(join(h.extensions, "omo.js"), `var Sv={main:"main"};Object.entries(Sv).map(([e])=>e);var q=Object.freeze({capable:{displayName:"Capable",models:[{providers:["six"],model:Sv.main}]}});throw new Error("must never execute installed source");`)
+  const result = routing.loadBuiltinRouting(h.env)
+  assert.equal(result.status, "loaded", result.reason)
+  assert.deepEqual(result.defaults.unavailable, {})
+  assert.deepEqual(result.defaults.categories.quick, [{ providers: ["one"], model: "fast" }])
+  assert.deepEqual(result.defaults.agents.explore, [{ providers: ["four"], model: "smart", variant: "low" }])
+  assert.deepEqual(result.defaults.model_profiles.capable, [{ providers: ["six"], model: "main" }])
+  // A nested value they hand out can be changed by the caller, and a bundle's own
+  // `Object` is not the built-in: both stay unsupported.
+  const table = `var c={quick:[{providers:["one"],model:m.fast.id}]};`
+  for (const definitions of [
+    `var m={fast:{id:"fast"}};Object.values(m);`,
+    `var m={fast:{id:"fast"}},Object={entries(e){e.fast.id="x"}};Object.entries(m);`,
+  ]) {
+    writeFileSync(join(h.extensions, "omo-task.js"), definitions + table)
+    const rejected = routing.loadBuiltinRouting(h.env)
+    assert.match(rejected.defaults.unavailable.categories ?? "", /m is changed after it is defined/, definitions)
+    assert.deepEqual(rejected.defaults.categories, {})
+  }
+})
+
 test("source discovery requires a known installed launcher and never guesses another installation", () => {
   assert.equal(routing.loadBuiltinRouting({}).status, "unavailable")
 })
