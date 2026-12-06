@@ -308,13 +308,11 @@ provider list spread into a rung (`providers:[...a8]`), a model bound to a name
 `oa={...}`). Every binding of that name must be constant data with the same
 value, and the name must never be changed afterwards (member or compound
 assignment, `++`, `delete`, destructuring, passed to a call); otherwise the
-section is unsupported rather than guessed. Built-ins that only read their
-argument (`Object.keys`, `Object.values`, `Object.entries`,
-`Object.getOwnPropertyNames`, `Object.hasOwn`, `JSON.stringify`,
-`Array.isArray`; OMO 5.1.100 walks its model family table with
-`Object.entries`) do not count as a change, unless the bundle defines that
-built-in's name itself; a name read by `Object.values` or `Object.entries` is
-bound only when its value holds no nested objects. A chain handed to one of the
+section is unsupported rather than guessed. Being passed to `Object.entries`
+(OMO 5.1.100 walks its model family table with it) does not count as a change
+when the name's value holds no nested objects and the bundle never binds or
+assigns `Object` itself (a declaration, parameter, class, `Object.x =`,
+`globalThis.Object =`). A chain handed to one of the
 bundle's own functions (`architect:va([...])`, OMO 5.1.51's launch gate that
 drops the rungs of a model not released yet) is read as what that function
 returns, run the way the host runs it. Only `name(constant, ...)` calls are

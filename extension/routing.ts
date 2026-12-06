@@ -189,8 +189,8 @@ type Bundle = {
   /** Names changed after binding: compound or member assignment, ++/--, delete,
    * destructuring, for-in/of, or handed to a call that could mutate them. */
   mutated: Set<string>
-  /** Names whose nested values a built-in read hands out (`Object.values`,
-   * `Object.entries`): bound only to data without nested objects. */
+  /** Names read by `Object.entries`, which hands out their values: bound only
+   * to data without nested objects. */
   exposed: Set<string>
   /** Names given a new value other than by a plain `name=` (compound
    * assignment, ++/--, destructuring, for-in/of): a function so named is not
@@ -385,22 +385,34 @@ function bind(bundle: Bundle, name: string, use: string, depth: number): void {
   bundle.context[name] = data
 }
 
-/** Built-ins that read their arguments without changing them; `true` marks the
- * ones that hand out nested values, which their caller may change. */
-const BUILTIN_READS: Record<string, Record<string, boolean>> = {
-  Object: { keys: false, getOwnPropertyNames: false, hasOwn: false, values: true, entries: true },
-  JSON: { stringify: false },
-  Array: { isArray: false },
-}
+/** `Object.entries(...)`: reads its argument without changing it (OMO 5.1.100
+ * walks its model family table this way), but hands out the values. */
+const isEntriesCall = (callee: AstNode): boolean =>
+  callee.type === "MemberExpression" && !callee.computed
+  && callee.object.type === "Identifier" && callee.object.name === "Object"
+  && callee.property.type === "Identifier" && callee.property.name === "entries"
 
-/** The built-in read a callee names (`Object.entries`), if any. */
-function builtinRead(callee: AstNode): { global: string; exposes: boolean } | undefined {
-  if (callee.type !== "MemberExpression" || callee.computed
-    || callee.object.type !== "Identifier" || callee.property.type !== "Identifier") return undefined
-  const global = callee.object.name
-  const methods = Object.hasOwn(BUILTIN_READS, global) ? BUILTIN_READS[global] : undefined
-  if (!methods || !Object.hasOwn(methods, callee.property.name)) return undefined
-  return { global, exposes: methods[callee.property.name] }
+/** Whether a node binds or assigns the name `Object` (a declaration, parameter,
+ * class, catch or loop target, `Object.x =`, `globalThis.Object =`): then
+ * `Object.entries` may not be the built-in. */
+function bindsObject(node: AstNode): boolean {
+  const targets: (AstNode | null | undefined)[] = []
+  if (node.type === "VariableDeclarator") targets.push(node.id)
+  else if (node.type === "CatchClause") targets.push(node.param)
+  else if (node.type === "ClassDeclaration" || node.type === "ClassExpression") targets.push(node.id)
+  else if (FUNCTION_TYPES.has(node.type) || node.type === "ObjectMethod" || node.type === "ClassMethod") targets.push(node.id, ...node.params)
+  else if (node.type === "ForInStatement" || node.type === "ForOfStatement") {
+    if (node.left.type !== "VariableDeclaration") targets.push(node.left)
+  }
+  else if (node.type === "UpdateExpression") targets.push(node.argument)
+  else if (node.type === "AssignmentExpression") {
+    const left = node.left
+    if (left.type === "MemberExpression" && (left.computed
+      ? left.property.type === "StringLiteral" && left.property.value === "Object"
+      : left.property.type === "Identifier" && left.property.name === "Object")) return true
+    targets.push(left)
+  }
+  return targets.some(target => patternNames(target ?? null).includes("Object"))
 }
 
 /** The value of a constant-data node. A referenced name reads the constant data
@@ -443,7 +455,8 @@ function parseBundle(file: string, source: string, parse: (source: string) => As
     file, source, chainTables: [], profileTables: [], definitions: [], bindings: new Map(), mutated: new Set(),
     exposed: new Set(), rebound: new Set(), context: createContext(Object.create(null)),
   }
-  const reads: { global: string; exposes: boolean; argument: AstNode }[] = []
+  const entriesReads: AstNode[] = []
+  let objectBound = false
   const mutate = (target: AstNode | null | undefined, rebinding = true): void => {
     if (!target) return
     if (target.type === "MemberExpression") {
@@ -460,6 +473,7 @@ function parseBundle(file: string, source: string, parse: (source: string) => As
   const stack = [program]
   while (stack.length) {
     const node = stack.pop() as AstNode
+    if (!objectBound && bindsObject(node)) objectBound = true
     if (node.type === "VariableDeclarator") {
       if (node.id.type === "Identifier") {
         if (node.init) bundle.bindings.set(node.id.name, [...(bundle.bindings.get(node.id.name) ?? []), node.init])
@@ -472,10 +486,9 @@ function parseBundle(file: string, source: string, parse: (source: string) => As
     else if (node.type === "ForInStatement" || node.type === "ForOfStatement") {
       if (node.left.type !== "VariableDeclaration") mutate(node.left)
     } else if (node.type === "CallExpression" || node.type === "NewExpression" || node.type === "OptionalCallExpression") {
-      // OMO 5.1.100 walks its model family table with `Object.entries`.
-      const read = node.type === "CallExpression" ? builtinRead(node.callee) : undefined
+      const read = node.type === "CallExpression" && isEntriesCall(node.callee)
       for (const argument of node.arguments)
-        if (read && argument.type !== "SpreadElement") reads.push({ ...read, argument })
+        if (read && argument.type !== "SpreadElement") entriesReads.push(argument)
         else mutate(argument.type === "SpreadElement" ? argument.argument : argument, false)
       // `name.method(...)` may change name in place (push, splice, sort...).
       if (!read && (node.callee.type === "MemberExpression" || node.callee.type === "OptionalMemberExpression")) mutate(node.callee.object, false)
@@ -490,10 +503,9 @@ function parseBundle(file: string, source: string, parse: (source: string) => As
       for (const item of Array.isArray(child) ? child : [child])
         if (item !== null && typeof item === "object" && typeof item.type === "string") stack.push(item)
   }
-  // A bundle that defines `Object` (or `JSON`, `Array`) itself calls its own, not the built-in.
-  for (const { global, exposes, argument } of reads) {
-    if (bundle.bindings.has(global) || bundle.rebound.has(global)) mutate(argument, false)
-    else if (exposes) {
+  for (const argument of entriesReads) {
+    if (objectBound) mutate(argument, false)
+    else {
       const root = memberRoot(argument)
       if (root !== undefined) bundle.exposed.add(root)
     }
