@@ -339,7 +339,7 @@ If you installed the single file before, delete `~/.omo/agent/extensions/routing
 
 ## Development
 
-Work in a git worktree on a branch and open a PR against `master`. The branch is protected: changes land only through a PR whose `test` check passes, and direct pushes, force pushes and branch deletion are blocked. The `test` workflow runs `npm test` on `windows-latest` with omo-ai installed globally and `OMO_BIN` pointed at it, so the bundle tests really run.
+Work in a git worktree on a branch and open a PR against `master`. The branch is protected: changes land only through a PR whose `test` check passes, and direct pushes, force pushes and branch deletion are blocked. The `test` workflow runs `npm test` on `windows-latest` twice: with omo-ai installed globally from npm and `OMO_BIN` pointed at it, then with the standalone omo from the installer's latest channel and `OMO_BIN` pointed at its `~/.omo/binary-runtime/<version>/omo.exe`, so the bundle tests really run against both.
 
 Run the tests locally with:
 

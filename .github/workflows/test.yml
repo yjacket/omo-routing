@@ -33,3 +33,25 @@ jobs:
         env:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
+      # omo-ai on npm stays at 5.1.164 while new releases ship only as the standalone binary
+      # (get.omo.dev installer, latest channel), so the same suite also runs against that runtime.
+      - name: install the standalone omo (installer latest channel)
+        shell: pwsh
+        env:
+          OMO_INSTALL_DIR: ${{ runner.temp }}\omo-bin
+          OMO_NO_MODIFY_PATH: "1"
+          OMO_INSTALL_ALLOW_SUDO: "1"
+          DO_NOT_TRACK: "1"
+        run: |
+          & ([scriptblock]::Create((Invoke-RestMethod https://get.omo.dev/install.ps1)))
+          $exe = Get-ChildItem "$HOME\.omo\binary-runtime\*\omo.exe" | Sort-Object LastWriteTime | Select-Object -Last 1
+          if (-not $exe) { throw "the standalone omo provisioned no binary runtime" }
+          "OMO_BIN_STANDALONE=$($exe.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: npm test (standalone omo)
+        shell: pwsh
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: |
+          $env:OMO_BIN = $env:OMO_BIN_STANDALONE
+          npm test

@@ -220,7 +220,9 @@ const isChain = (node: AstNode | undefined): boolean => node?.type === "CallExpr
 const isTableOf = (node: AstNode, entry: (value: AstNode) => boolean): boolean => node.type === "ObjectExpression"
   && node.properties.length > 0 && node.properties.every((property: AstNode) => keyOf(property) !== undefined && entry(property.value))
 const isProfile = (node: AstNode): boolean => node.type === "ObjectExpression" && isChain(propertyOf(node, "models"))
-const isAgentTable = (node: AstNode): boolean => ["explore", "librarian"].every(name => keysOf(node).includes(name))
+// The agent table is the one keyed by `explore`: OMO 5.1.168 retired `librarian`
+// into `explore` (#17345), so it is no longer a key of that table.
+const isAgentTable = (node: AstNode): boolean => keysOf(node).includes("explore")
 
 const CONSTANT_UNARY = new Set(["!", "-", "+", "~", "void"])
 const CONSTANT_GLOBALS = new Set(["undefined", "NaN", "Infinity"])
@@ -282,6 +284,13 @@ function isConstant(node: AstNode | null, refs: Map<string, string>): boolean {
       })
     case "ObjectExpression":
       return node.properties.every((property: AstNode) => keyOf(property) !== undefined && isConstant(property.value, refs))
+    case "AssignmentExpression":
+      // `providers:u_=[...]` (OMO 5.1.184): the minifier names a shared list at its
+      // first use. Its value is the constant on the right; the name joins `refs`, so
+      // every binding of it must agree before the table is evaluated.
+      if (node.operator !== "=" || node.left.type !== "Identifier") return false
+      if (!refs.has(node.left.name)) refs.set(node.left.name, node.left.name)
+      return isConstant(node.right, refs)
     case "CallExpression":
       if (node.callee.type !== "Identifier" || CONSTANT_GLOBALS.has(node.callee.name)) return false
       if (!refs.has(node.callee.name)) refs.set(node.callee.name, `${node.callee.name}(...)`)

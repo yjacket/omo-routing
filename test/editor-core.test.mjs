@@ -4,7 +4,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import * as r from "../extension/routing.ts"
 import { BUILTIN, REGISTRY, RAW, MODELS } from "./editor-fixture.mjs"
 
@@ -46,10 +46,15 @@ test("effortLevels: the host function wins, else the model metadata decides", as
   assert.deepEqual(r.effortLevels(opus, () => ["off", "high"]), ["off", "high"])
   assert.deepEqual(r.effortLevels(opus, () => { throw new Error("host") }), ["minimal", "low", "medium", "high", "xhigh", "max"])
   assert.deepEqual(r.effortLevels(undefined), ["off", "minimal", "low", "medium", "high", "xhigh", "max"])
-  // The installed OMO's own pi-ai (tests run inside omo, as the defaults tests do).
+  // The installed OMO's own pi-ai (tests run inside omo, as the defaults tests do). The standalone
+  // binary runtime (`<root>/omo.exe` beside `plugin/`) bundles pi-ai into the executable and ships no
+  // file to import, so there the model metadata decides.
   const host = await r.hostThinkingLevels(process.env)
-  assert.equal(typeof host, "function", "getSupportedThinkingLevels is importable from the installed OMO")
-  assert.ok(host({ ...MODELS[1], api: "anthropic-messages" }).includes("high"))
+  if (existsSync(join(dirname(process.env.OMO_BIN ?? ""), "plugin", "extensions"))) assert.equal(host, undefined)
+  else {
+    assert.equal(typeof host, "function", "getSupportedThinkingLevels is importable from the installed OMO")
+    assert.ok(host({ ...MODELS[1], api: "anthropic-messages" }).includes("high"))
+  }
   assert.equal(await r.hostThinkingLevels({}), undefined)
 })
 
