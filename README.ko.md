@@ -314,7 +314,7 @@ omo가 저장소를 `~/.omo/agent/git/github.com/yjacket/omo-routing`에 클론�
 
 ## 개발
 
-git worktree에서 브랜치를 만들어 작업하고 `master`로 PR을 엽니다. 기본 브랜치는 보호되어 `test` 검사를 통과한 PR로만 변경이 들어가며, 직접 push, force push, 브랜치 삭제는 막혀 있습니다. `test` 워크플로는 `windows-latest`에서 omo-ai를 전역 설치하고 `OMO_BIN`을 그쪽으로 지정한 뒤 `npm test`를 실행하므로 번들 테스트도 실제로 돕니다.
+git worktree에서 브랜치를 만들어 작업하고 `master`로 PR을 엽니다. 기본 브랜치는 보호되어 `test` 검사를 통과한 PR로만 변경이 들어가며, 직접 push, force push, 브랜치 삭제는 막혀 있습니다. `test` 워크플로는 `windows-latest`에서 `npm test`를 두 번 실행합니다. 한 번은 npm의 omo-ai를 전역 설치하고 `OMO_BIN`을 그쪽으로 지정하고, 한 번은 설치 스크립트 latest 채널의 독립 실행형 omo를 설치하고 `OMO_BIN`을 그 `~/.omo/binary-runtime/<버전>/omo.exe`로 지정하므로 번들 테스트가 두 쪽에서 실제로 돕니다.
 
 로컬 테스트:
 

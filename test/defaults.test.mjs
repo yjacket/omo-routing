@@ -117,6 +117,28 @@ test("tables reach their data through names bound to constants (2026-10-27 OMO 5
   ])
 })
 
+test("a provider list named at its first use and an agent table without librarian are read (2026-12-23 OMO 5.1.184 bundle)", t => {
+  const h = fixture(t)
+  writeFileSync(join(h.extensions, "omo-task.js"), `var u,m,ba=r(()=>{m={fast:"fast"}});var a={explore:[{providers:["four"],model:"search"}],"plan-reviewer":[{providers:u2=["five","six"],model:"docs"},{providers:u2,model:"alt"}]};var c={quick:[{providers:u=["one","two"],model:m.fast,variant:"low"},{providers:u,model:"slow"}],deep:[{providers:["three"],model:"smart"}]};var d=[{name:"quick",config:{model:"one/"+m.fast}}];throw new Error("must never execute installed source");`)
+  const result = routing.loadBuiltinRouting(h.env)
+  assert.equal(result.status, "loaded", result.reason)
+  assert.deepEqual(result.defaults.unavailable, {})
+  assert.deepEqual(result.defaults.categories.quick, [
+    { providers: ["one", "two"], model: "fast", variant: "low" },
+    { providers: ["one", "two"], model: "slow" },
+  ])
+  assert.deepEqual(Object.keys(result.defaults.agents).sort(), ["explore", "plan-reviewer"])
+  assert.deepEqual(result.defaults.agents["plan-reviewer"][1], { providers: ["five", "six"], model: "alt" })
+})
+
+test("a name assigned two different lists inside builtin data is unsupported, not guessed", t => {
+  const h = fixture(t)
+  writeFileSync(join(h.extensions, "omo-task.js"), `var a={explore:[{providers:["four"],model:"search"}]};var c={quick:[{providers:u=["one"],model:"fast"},{providers:u,model:"slow"}]};u=["other"];throw new Error("must never execute installed source");`)
+  const result = routing.loadBuiltinRouting(h.env)
+  assert.match(result.defaults.unavailable.categories ?? "", /conflicting definitions of u/)
+  assert.deepEqual(result.defaults.categories, {})
+})
+
 // A launch gate shaped like OMO 5.1.51's Fable 5.5 pre-wiring, under other names:
 // chains pass through a bundle function that drops the rungs of a model not
 // released yet, and logs a released rung whose effort it does not accept.
