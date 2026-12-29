@@ -86,6 +86,21 @@ test("follow, disable, undo and Tab keep separate drafts per layer; user-only no
   assert.equal(editor.pending().length, 1)
 })
 
+test("R follows every node the edited layer sets once a second R confirms; nodes without a builtin keep theirs", () => {
+  const { editor } = makeEditor({ profile: "work" })
+  press(editor, "R", KEY.down)
+  assert.deepEqual(editor.pending(), [], "any other key cancels")
+  press(editor, "R", "R")
+  assert.deepEqual(editor.pending(), [{ profile: "work", section: "categories", name: "quick", disable: null, chain: null }])
+  press(editor, KEY.tab, "R", "R")
+  assert.deepEqual(editor.pending()[1], { section: "categories", name: "deep", disable: null, chain: null })
+  assert.equal(editor.pending().length, 2, "the user-only implementer keeps its base chain")
+  assert.match(screen(editor).replace(/\s+/g, " "), /그대로 둔 노드: implementer/)
+  assert.match(row(screen(editor), "deep"), /빌트인\s+\*/)
+  press(editor, "R", "R")
+  assert.equal(editor.pending().length, 2, "nothing left to follow")
+})
+
 test("save passes the exact drafts; an external change needs a second s; closing with drafts asks once", () => {
   let external = true
   const { editor, saves, closed } = makeEditor({

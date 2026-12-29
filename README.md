@@ -130,7 +130,7 @@ picked (removing, reordering and effort changes still work).
 
 | View | Keys (also shown in the footer) |
 | --- | --- |
-| list | ↑↓ PgUp PgDn Home End move · Enter/→ open the chain · `r` follow (drop this layer's chain) · `x` disable/enable · `u` undo this node's edit · `h` hidden candidates · Tab base ↔ profile · `c` mark builtin changes reviewed · `p` profile menu · `s` save · `q`/Esc close |
+| list | ↑↓ PgUp PgDn Home End move · Enter/→ open the chain · `r` follow (drop this layer's chain) · `R` follow everywhere (asks once) · `x` disable/enable · `u` undo this node's edit · `h` hidden candidates · Tab base ↔ profile · `c` mark builtin changes reviewed · `p` profile menu · `s` save · `q`/Esc close |
 | profile menu | ↑↓ PgUp PgDn Home End · Enter/→ on `+ 새 프로필 저장` enters a name, on a profile asks to apply it, on a `DeepSeek <lane>` row cycles 90% → 75% → 50% → off, on `리셋 공지 때 전환` cycles off → each profile → off · Esc/←/`q`/`p` back |
 | apply confirmation | ↑↓ Home End pick cancel or apply · Enter confirm · Esc/←/`q` back to the menu |
 | profile name | type the name · Backspace · Enter save · Esc back to the menu |
@@ -152,6 +152,13 @@ node tracks base or OMO's builtin, including future OMO updates, which a copied
 chain (`b`) does not. A node without a builtin cannot lose its last model.
 `r` and `x` are independent: following drops only the chain and leaves
 `disable` as it is, and toggling `disable` keeps the chain.
+
+`R` resets the edited layer in one step: every node it sets a chain or
+`disable` for, and that has base or a builtin to follow, drops both. The first
+`R` says how many nodes that is; a second `R` stages it (any other key
+cancels). In base that is OMO's builtin routing; nodes without a builtin, such
+as `implementer`, keep their settings and are named. Nothing is written until
+`s`, and `u` undoes it node by node.
 
 ### Labels
 

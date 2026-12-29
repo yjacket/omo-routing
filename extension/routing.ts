@@ -1825,7 +1825,7 @@ const padCells = (text: string, width: number): string => text + " ".repeat(Math
 
 type Painter = { fg?(color: string, text: string): string; bold?(text: string): string }
 type Tone = "info" | "success" | "warning" | "error"
-type Confirm = "discard" | "external" | undefined
+type Confirm = "discard" | "external" | "follow-all" | undefined
 type ChainMode = { kind: "chain"; key: string; cursor: number }
 type PickerMode = { kind: "picker"; key: string; rung: number; add: boolean; filter: string; pick: number }
 type EffortMode = { kind: "effort"; key: string; rung: number; action: "add" | "replace" | "effort"; provider: string; model: string; options: string[]; pick: number }
@@ -2076,6 +2076,29 @@ export class RoutingEditor {
       : `${node.label}: 이 레이어의 체인을 지웁니다, OMO 빌트인 기본값을 따릅니다 (업데이트도 따라감)`)
   }
 
+  /** `R`: every node this layer sets a chain or `disable` for follows again, once
+   * confirmed by a second `R`. Nodes with nothing to follow keep their settings. */
+  private followAll(confirmed: boolean): void {
+    const owned = this.nodes().filter(node => {
+      const own = this.layer === undefined ? node.base : node.profile
+      return !node.readOnly && (own?.chain !== undefined || own?.disable !== undefined)
+    })
+    const targets = owned.filter(node => this.canFollow(node))
+    const target = this.layer === undefined ? "OMO 빌트인 기본값" : "base와 OMO 빌트인 설정"
+    if (!targets.length) {
+      this.say(`${this.layerLabel()}: 지울 체인이나 비활성 설정이 없습니다`)
+      return
+    }
+    if (!confirmed) {
+      this.confirm = "follow-all"
+      this.say(`${this.layerLabel()}: 노드 ${targets.length}개의 체인과 비활성 설정을 지우고 ${target}을 따릅니다. R을 한 번 더 누르면 적용 (다른 키: 취소)`, "warning")
+      return
+    }
+    for (const node of targets) this.stage(node, node.section === "model_profiles" ? { chain: null } : { chain: null, disable: null })
+    const kept = owned.filter(node => !targets.includes(node)).map(node => node.label)
+    this.say(`${this.layerLabel()}: 노드 ${targets.length}개가 ${target}을 따릅니다 (s 저장, u 노드별 취소)${kept.length ? `. 빌트인이 없어 그대로 둔 노드: ${kept.join(", ")}` : ""}`)
+  }
+
   private toggleDisable(node: EditorNode): void {
     if (node.readOnly || node.section === "model_profiles") {
       this.say("main은 비활성화할 수 없습니다", "warning")
@@ -2188,6 +2211,7 @@ export class RoutingEditor {
         this.mode = { kind: "chain", key: node.key, cursor: 0 }
         return
       case "ch:r": if (node) this.follow(node); return
+      case "ch:R": this.followAll(confirm === "follow-all"); return
       case "ch:x": if (node) this.toggleDisable(node); return
       case "ch:u": if (node) this.undo(node); return
       case "ch:h": this.toggleHidden(); return
@@ -2656,7 +2680,7 @@ export class RoutingEditor {
   private keyHelp(kind: EditorMode["kind"]): string {
     switch (kind) {
       case "list":
-        return ["↑↓ 이동", "Enter 체인 편집", "r 기본값 따르기", "x 비활성 전환", "u 변경 취소", "h 미연결 후보", "p 프로필",
+        return ["↑↓ 이동", "Enter 체인 편집", "r 기본값 따르기", "R 모두 기본값 따르기", "x 비활성 전환", "u 변경 취소", "h 미연결 후보", "p 프로필",
           ...(this.options.profile !== undefined ? ["Tab 레이어"] : []), ...(this.drift?.count ? ["c 변경 확인"] : []), "s 저장", "q 닫기"].join(" · ")
       case "chain":
         return ["↑↓ 이동", "a 추가", "Enter 교체/추가", "e effort", "d 삭제", "K/J 위·아래로", "b 빌트인 복사", "r 기본값 따르기",
